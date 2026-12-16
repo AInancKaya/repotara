@@ -3,6 +3,7 @@
 import math
 import re
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from pathlib import PurePosixPath
 
 from .modeller import Bulgu, Onem
@@ -104,57 +105,78 @@ def dosya_adi_tara(ad: str) -> list[Bulgu]:
     ]
 
 
-def _satir_tara(ad: str, no: int, satir: str, tirnaksiz: bool) -> Bulgu | None:
+def env_dosyasi_tara(ad: str) -> list[Bulgu]:
+    if not _env_mi(ad):
+        return []
+    return [
+        Bulgu(
+            "env-dosyasi",
+            Onem.ORTA,
+            ad,
+            1,
+            ".env dosyası git tarafından yok sayılmıyor",
+            "Bu dosyalar genelde gerçek parolaları tutar ve yanlışlıkla yayınlanabilir.",
+            "`.gitignore` dosyasına `.env` ekle, `git rm --cached` ile takipten çıkar, "
+            "yerine değerleri boş bir `.env.example` koy.",
+        )  # fmt: skip
+    ]
+
+
+def _satir_tara(ad: str, no: int, satir: str, tirnaksiz: bool) -> tuple[Bulgu, str] | None:
     for kural, servis, onem, desen in BILINEN:
         for m in desen.finditer(satir):
             if "EXAMPLE" in m[0] or "xxxx" in m[0].lower():
                 continue
-            gorunen = "" if kural == "ozel-anahtar" else f" ({maskele(m[0])})"
-            return Bulgu(
+            ozel = kural == "ozel-anahtar"
+            gorunen = "" if ozel else f" ({maskele(m[0])})"
+            bulgu = Bulgu(
                 kural, onem, ad, no, f"{servis} kodun içinde{gorunen}",
                 "Bu dosyayı gören herkes anahtarı senin adına kullanabilir.", IPTAL,
             )  # fmt: skip
+            # Özel anahtarın ilk satırı hep aynıdır; farklı dosyalar karışmasın.
+            return bulgu, f"{m[0]}:{ad}" if ozel else m[0]
 
     m = BAGLANTI.search(satir)
     if m and not YER_TUTUCU.search(m[1]) and not re.search(r"@(?:localhost|127\.)", satir):
-        return Bulgu(
+        bulgu = Bulgu(
             "baglanti-parolasi", Onem.YUKSEK, ad, no, "Bağlantı adresinde parola var",
             "Adresin içindeki kullanıcı adı ve parola açıkça okunuyor.", IPTAL,
         )  # fmt: skip
+        return bulgu, m[1]
 
     m = TIRNAKLI.search(satir) or (TIRNAKSIZ.search(satir) if tirnaksiz else None)
     if m and _gercek_gibi(m[1]):
         ornek = bool(ORNEK_YOL.search(ad)) or ad.endswith(ORNEK_EKLERI)
-        return Bulgu(
+        bulgu = Bulgu(
             "genel-sir", Onem.DUSUK if ornek else Onem.YUKSEK, ad, no,
             f"Parola veya anahtar gibi görünen değer ({maskele(m[1])})",
             "Değişken adı ve değerin rastgeleliği bunun gerçek bir sır olabileceğini gösteriyor.",
             IPTAL + " Gerçek değilse satıra `tara: yoksay` yorumu ekle.",
         )  # fmt: skip
+        return bulgu, m[1]
     return None
+
+
+def sirlari_bul(
+    ad: str, satirlar: Iterable[tuple[int, str]], yoksayilanlar_dahil: bool = False
+) -> Iterator[tuple[Bulgu, str]]:
+    """(bulgu, maskesiz değer). Değer yalnızca karşılaştırma içindir, çıktıya yazılmaz."""
+    tirnaksiz = _env_mi(ad) or PurePosixPath(ad).suffix.lower() in TIRNAKSIZ_UZANTILAR
+    for no, satir in satirlar:
+        if "tara: yoksay" in satir and not yoksayilanlar_dahil:
+            continue
+        sonuc = _satir_tara(ad, no, satir[:5000], tirnaksiz)
+        if sonuc:
+            yield sonuc
 
 
 def anahtar_tara(ad: str, metin: str) -> list[Bulgu]:
     """Satır başına en fazla bir bulgu döndürür."""
-    bulgular = []
-    if _env_mi(ad):
-        bulgular.append(
-            Bulgu(
-                "env-dosyasi",
-                Onem.ORTA,
-                ad,
-                1,
-                ".env dosyası git tarafından yok sayılmıyor",
-                "Bu dosyalar genelde gerçek parolaları tutar ve yanlışlıkla yayınlanabilir.",
-                "`.gitignore` dosyasına `.env` ekle, `git rm --cached` ile takipten çıkar, "
-                "yerine değerleri boş bir `.env.example` koy.",
-            )  # fmt: skip
-        )
-    tirnaksiz = _env_mi(ad) or PurePosixPath(ad).suffix.lower() in TIRNAKSIZ_UZANTILAR
-    for no, satir in enumerate(metin.split("\n"), 1):
-        if "tara: yoksay" in satir:
-            continue
-        bulgu = _satir_tara(ad, no, satir[:5000], tirnaksiz)
-        if bulgu:
-            bulgular.append(bulgu)
-    return bulgular
+    satirlar = enumerate(metin.split("\n"), 1)
+    return env_dosyasi_tara(ad) + [b for b, _ in sirlari_bul(ad, satirlar)]
+
+
+def mevcut_degerler(ad: str, metin: str) -> set[str]:
+    """Dosyada şu an duran sırlar; `tara: yoksay` ile işaretlenenler dahil."""
+    satirlar = enumerate(metin.split("\n"), 1)
+    return {deger for _, deger in sirlari_bul(ad, satirlar, yoksayilanlar_dahil=True)}

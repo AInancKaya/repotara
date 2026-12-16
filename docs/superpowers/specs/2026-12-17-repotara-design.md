@@ -16,9 +16,16 @@
 - Çalışma zamanı bağımlılığı yok; Python 3.11+.
 
 ## Kapsam dışı (ilk sürüm)
-Git geçmişi, özel kural dosyası, otomatik düzeltme, web arayüzü.
+Özel kural dosyası, otomatik düzeltme, web arayüzü.
 
 ## Yaklaşımlar
 1. **Kendi küçük motorumuz + OSV (seçildi):** kurulumu kolay, öğretici; kural sayısı az.
 2. Gitleaks/Trivy çıktısını Türkçeleştirmek: kapsam geniş, ama iki ek kurulum ister ve portföy değeri düşük.
 3. Yalnızca LLM ile tarama: anahtarları dışarı gönderir; gizlilik kuralına aykırı.
+
+## 0.2: git geçmişi taraması
+- `--gecmis` ile açılır; kapalıyken rapor geçmişin taranmadığını söyler.
+- Bütün dalların `git log --patch` çıktısı eskiden yeniye okunur; her sır ilk eklendiği yerle bir kez raporlanır.
+- Şu anki dosyalarda duran sırlar geçmiş bulgusu olarak tekrarlanmaz.
+- Her eski dosya sürümünü tek tek okumak yerine farklar okunur: 5.607 commit'li Flask'ta 4 saniye sürdü, tek tek okuma 5 dakika; ikisi de aynı değerleri buldu.
+- Sığ klon, git olmayan klasör veya yarıda kalan `git log` uyarı verir; tarama temiz (0) sayılmaz.

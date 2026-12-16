@@ -24,7 +24,10 @@ def metin_rapor(bulgular: list[Bulgu], uyarilar: list[str], dosya_sayisi: int, r
         etiket = f"[{b.onem.etiket}]"
         if renkli:
             etiket = f"\x1b[{RENKLER[b.onem]}m{etiket}\x1b[0m"
-        satirlar += [f"{etiket} {temizle(b.baslik)}", f"  Yer:   {temizle(b.dosya)}:{b.satir}"]
+        yer = f"{temizle(b.dosya)}:{b.satir}"
+        if b.commit:
+            yer += f" (commit {b.commit}, {b.tarih})"
+        satirlar += [f"{etiket} {temizle(b.baslik)}", f"  Yer:   {yer}"]
         for ad, deger in (("Neden: ", b.aciklama), ("Çözüm: ", b.cozum)):
             satirlar += textwrap.wrap(
                 temizle(deger), 96, initial_indent=f"  {ad}", subsequent_indent=" " * 9,

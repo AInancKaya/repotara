@@ -19,12 +19,19 @@ $ tara ornek-repo
 | Alan | Kontroller |
 |---|---|
 | Sırlar | AWS, GitHub, OpenAI, Anthropic, Google, Stripe, Slack, Telegram ve Hugging Face anahtarları, özel anahtarlar, koda yazılmış parolalar, `.env` ve veritabanı dosyaları |
+| Git geçmişi (`--gecmis`) | Artık dosyalarda olmayan sırların ilk eklendiği commit, dosya ve satır |
 | Bağımlılıklar | `requirements*.txt`, `uv.lock`, `poetry.lock`, `package-lock.json` içindeki sürümlerin [OSV.dev](https://osv.dev) kayıtlarındaki açıkları |
 | Docker | root kullanıcı, sabitlenmemiş imaj, imaja yazılmış sırlar, `curl \| sh`, `privileged`, Docker soketi |
 
 ## Kullanım
 
-Python 3.11+, git ve [uv](https://docs.astral.sh/uv/) gerekir. Repo klasöründe:
+Python 3.11+, git ve [uv](https://docs.astral.sh/uv/) gerekir. Kurmadan denemek için:
+
+```bash
+uvx --from git+https://github.com/AInancKaya/repotara tara sahip/repo
+```
+
+Kurmak için repo klasöründe:
 
 ```bash
 uv tool install .
@@ -32,6 +39,7 @@ tara .                      # yerel klasör
 tara sahip/repo             # GitHub reposu
 tara sahip/repo --json      # makine tarafından okunabilir çıktı
 tara . --cevrimdisi         # internete hiç bağlanmadan
+tara . --gecmis             # silinmiş ama git geçmişinde kalmış sırları da ara
 ```
 
 Yanlış alarm veren satıra `tara: yoksay` yorumu eklenir.
@@ -51,7 +59,7 @@ Yanlış alarm veren satıra `tara: yoksay` yorumu eklenir.
 
 ## Sınırlar
 
-- Git geçmişi taranmaz; yalnızca dosyaların şu anki hali kontrol edilir.
+- `--gecmis` yalnızca sırları arar ve bir dala, etikete veya stash'e bağlı commit'leri görür. Eski bağımlılık sürümleri ve Docker ayarları kontrol edilmez.
 - Sürümü sabitlenmemiş paketlerin açıkları kontrol edilemez.
 - Kod mantığındaki açıkları (SQL injection gibi) aramaz.
 - "Bulgu yok" sonucu reponun güvenli olduğunu kanıtlamaz. Kapsamlı tarama için Gitleaks ve Trivy gibi araçları da kullan.
