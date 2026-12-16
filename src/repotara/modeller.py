@@ -26,3 +26,5 @@ class Bulgu:
     baslik: str
     aciklama: str
     cozum: str
+    commit: str = ""  # yalnızca git geçmişinden gelen bulgularda dolu
+    tarih: str = ""

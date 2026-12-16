@@ -1,6 +1,6 @@
 [project]
 name = "repotara"
-version = "0.1.0"
+version = "0.2.0"
 description = "GitHub repolarını tarayan, bulguları Türkçe açıklayan güvenlik aracı"
 readme = "README.md"
 license = "MIT"

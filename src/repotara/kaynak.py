@@ -24,7 +24,7 @@ def hedefi_coz(hedef: str) -> str:
 
 
 @contextmanager
-def hazirla(hedef: str) -> Iterator[Path]:
+def hazirla(hedef: str, tam_gecmis: bool = False) -> Iterator[Path]:
     if Path(hedef).is_dir():
         yield Path(hedef).resolve()
         return
@@ -32,8 +32,8 @@ def hazirla(hedef: str) -> Iterator[Path]:
     with tempfile.TemporaryDirectory(prefix="repotara-") as gecici:
         yer = Path(gecici).resolve() / "repo"
         komut = [
-            "git", "-c", "core.symlinks=false", "clone", "--quiet", "--depth=1", "--", adres,
-            str(yer),
+            "git", "-c", "core.symlinks=false", "clone", "--quiet",
+            *([] if tam_gecmis else ["--depth=1"]), "--", adres, str(yer),
         ]  # fmt: skip
         ortam = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1"}
         try:
