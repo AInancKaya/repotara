@@ -158,7 +158,10 @@ def _satir_tara(ad: str, no: int, satir: str, tirnaksiz: bool) -> tuple[Bulgu, s
 def _ozel_anahtar_kimligi(satirlar: list[tuple[int, str]], i: int, baslik: str) -> str:
     """Anahtarın gövdesi. Başlık satırı bütün anahtarlarda aynı olduğu için ayırt etmez."""
     no, ilk = satirlar[i]
-    parcalar = ilk.partition(baslik)[2].split()[:1]  # tek satıra yazılmış anahtarlar
+    kalan, son, _ = ilk.partition(baslik)[2].partition("-----END")
+    if son:  # anahtarın tamamı tek satırda
+        return baslik + kalan
+    parcalar = kalan.split()[:1]
     for uzaklik, (sonraki_no, satir) in enumerate(satirlar[i + 1 : i + 200], 1):
         if sonraki_no != no + uzaklik or "-----END" in satir:
             break

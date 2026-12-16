@@ -222,3 +222,12 @@ def test_gecmis_klonuna_daha_uzun_sure(monkeypatch):
         with kaynak.hazirla("ali/proje", gecmis):
             pass
     assert sureler == [300, 1800]
+
+
+def test_tek_satirlik_ozel_anahtar_komsu_satirdan_etkilenmez(repo, capsys):
+    tur = "PRIVATE KEY"
+    satir = f'"k": "-----BEGIN {tur}-----\\ngovde\\n-----END {tur}-----\\n",\n'
+    repo.yaz("a.json", satir + '"x": 1\n')
+    repo.yaz("a.json", satir + '"x": 2\n')
+    (b,) = tara(repo, capsys, "--gecmis")[1]["bulgular"]
+    assert b["commit"] == ""
