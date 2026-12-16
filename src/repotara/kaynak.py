@@ -36,14 +36,15 @@ def hazirla(hedef: str, tam_gecmis: bool = False) -> Iterator[Path]:
             *([] if tam_gecmis else ["--depth=1"]), "--", adres, str(yer),
         ]  # fmt: skip
         ortam = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1"}
+        dakika = 30 if tam_gecmis else 5
         try:
             subprocess.run(
-                komut, check=True, capture_output=True, text=True, timeout=300, env=ortam
+                komut, check=True, capture_output=True, text=True, timeout=dakika * 60, env=ortam
             )
         except FileNotFoundError as hata:
             raise HedefHatasi("git kurulu değil.") from hata
         except subprocess.TimeoutExpired as hata:
-            raise HedefHatasi("Repo 5 dakikada indirilemedi.") from hata
+            raise HedefHatasi(f"Repo {dakika} dakikada indirilemedi.") from hata
         except subprocess.CalledProcessError as hata:
             raise HedefHatasi(f"Repo indirilemedi: {hata.stderr.strip()}") from hata
         yield yer

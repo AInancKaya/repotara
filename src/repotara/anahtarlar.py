@@ -127,14 +127,12 @@ def _satir_tara(ad: str, no: int, satir: str, tirnaksiz: bool) -> tuple[Bulgu, s
         for m in desen.finditer(satir):
             if "EXAMPLE" in m[0] or "xxxx" in m[0].lower():
                 continue
-            ozel = kural == "ozel-anahtar"
-            gorunen = "" if ozel else f" ({maskele(m[0])})"
+            gorunen = "" if kural == "ozel-anahtar" else f" ({maskele(m[0])})"
             bulgu = Bulgu(
                 kural, onem, ad, no, f"{servis} kodun içinde{gorunen}",
                 "Bu dosyayı gören herkes anahtarı senin adına kullanabilir.", IPTAL,
             )  # fmt: skip
-            # Özel anahtarın ilk satırı hep aynıdır; farklı dosyalar karışmasın.
-            return bulgu, f"{m[0]}:{ad}" if ozel else m[0]
+            return bulgu, m[0]
 
     m = BAGLANTI.search(satir)
     if m and not YER_TUTUCU.search(m[1]) and not re.search(r"@(?:localhost|127\.)", satir):
@@ -157,17 +155,32 @@ def _satir_tara(ad: str, no: int, satir: str, tirnaksiz: bool) -> tuple[Bulgu, s
     return None
 
 
+def _ozel_anahtar_kimligi(satirlar: list[tuple[int, str]], i: int, baslik: str) -> str:
+    """Anahtarın gövdesi. Başlık satırı bütün anahtarlarda aynı olduğu için ayırt etmez."""
+    no, ilk = satirlar[i]
+    parcalar = ilk.partition(baslik)[2].split()[:1]  # tek satıra yazılmış anahtarlar
+    for uzaklik, (sonraki_no, satir) in enumerate(satirlar[i + 1 : i + 200], 1):
+        if sonraki_no != no + uzaklik or "-----END" in satir:
+            break
+        parcalar.append(satir.strip())
+    return baslik + "".join(parcalar)
+
+
 def sirlari_bul(
     ad: str, satirlar: Iterable[tuple[int, str]], yoksayilanlar_dahil: bool = False
 ) -> Iterator[tuple[Bulgu, str]]:
     """(bulgu, maskesiz değer). Değer yalnızca karşılaştırma içindir, çıktıya yazılmaz."""
     tirnaksiz = _env_mi(ad) or PurePosixPath(ad).suffix.lower() in TIRNAKSIZ_UZANTILAR
-    for no, satir in satirlar:
+    satirlar = list(satirlar)
+    for i, (no, satir) in enumerate(satirlar):
         if "tara: yoksay" in satir and not yoksayilanlar_dahil:
             continue
         sonuc = _satir_tara(ad, no, satir[:5000], tirnaksiz)
         if sonuc:
-            yield sonuc
+            bulgu, deger = sonuc
+            if bulgu.kural == "ozel-anahtar":
+                deger = _ozel_anahtar_kimligi(satirlar, i, deger)
+            yield bulgu, deger
 
 
 def anahtar_tara(ad: str, metin: str) -> list[Bulgu]:

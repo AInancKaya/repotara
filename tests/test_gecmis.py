@@ -161,3 +161,64 @@ def test_metin_raporunda_commit_ve_ipucu(repo, capsys):
     assert f"a.py:1 (commit {ilk[:10]}" in capsys.readouterr().out
     cli.main([str(repo.kok), "--cevrimdisi"])
     assert "--gecmis" in capsys.readouterr().out
+
+
+def _ozel_anahtar(govde):
+    tur = "OPENSSH PRIVATE KEY"
+    return f"-----BEGIN {tur}-----\nortakbaslangic\n{govde}\n-----END {tur}-----\n"
+
+
+def test_ayni_dosyada_degistirilen_ozel_anahtar_bulunur(repo, capsys):
+    ilk = repo.yaz("id_x", _ozel_anahtar("eskigovde"))
+    repo.yaz("id_x", _ozel_anahtar("yenigovde"))
+    bulgular = tara(repo, capsys, "--gecmis")[1]["bulgular"]
+    assert sorted(b["commit"] for b in bulgular) == ["", ilk[:10]]
+    assert "govde" not in json.dumps(bulgular)
+
+
+def test_duran_ozel_anahtar_tekrarlanmaz(repo, capsys):
+    repo.yaz("id_x", _ozel_anahtar("govde"))
+    repo.git("mv", "id_x", "yeni_ad")
+    repo.kaydet()
+    (b,) = tara(repo, capsys, "--gecmis")[1]["bulgular"]
+    assert (b["dosya"], b["commit"]) == ("yeni_ad", "")
+
+
+def test_buyuk_dosyada_duran_sir_silinmis_sayilmaz(repo, capsys, monkeypatch):
+    repo.yaz("a.py", f"k = '{AWS}'\n")
+    monkeypatch.setattr(cli, "EN_BUYUK_BOYUT", 5)
+    kod, veri = tara(repo, capsys, "--gecmis")
+    assert kod == 2 and veri["bulgular"] == [] and veri["uyarilar"]
+
+
+def test_ozel_karakterli_dosya_adi(repo, capsys):
+    repo.yaz("a\tb ğ.sqlite3", b"x\0")
+    (b,) = tara(repo, capsys, "--gecmis")[1]["bulgular"]
+    assert b["commit"] == "" and b["dosya"] == "a\tb ğ.sqlite3"
+
+
+def test_tek_committe_cok_dosya_dogru_yere_baglanir(repo, capsys):
+    (repo.kok / "a.py").write_text("x = 1\n")
+    repo.yaz("b.py", f"y = 1\nk = '{AWS}'\n")
+    repo.sil("b.py")
+    (b,) = tara(repo, capsys, "--gecmis")[1]["bulgular"]
+    assert (b["dosya"], b["satir"]) == ("b.py", 2)
+
+
+def test_utf8_olmayan_satirdaki_sir(repo, capsys):
+    satir = b"k = '" + AWS.encode() + b"'  # \xfe\xe7\n"
+    repo.yaz("a.py", satir)
+    assert len(tara(repo, capsys, "--gecmis")[1]["bulgular"]) == 1
+    repo.sil("a.py")
+    assert len(tara(repo, capsys, "--gecmis")[1]["bulgular"]) == 1
+
+
+def test_gecmis_klonuna_daha_uzun_sure(monkeypatch):
+    from repotara import kaynak
+
+    sureler = []
+    monkeypatch.setattr(kaynak.subprocess, "run", lambda *a, **k: sureler.append(k["timeout"]))
+    for gecmis in (False, True):
+        with kaynak.hazirla("ali/proje", gecmis):
+            pass
+    assert sureler == [300, 1800]

@@ -29,6 +29,8 @@ def tara(kok: Path, cevrimdisi: bool, gecmis: bool = False) -> tuple[list[Bulgu]
         try:
             if yol.stat().st_size > EN_BUYUK_BOYUT:
                 uyarilar.append(f"{ad}: 5 MB'tan büyük, taranmadı.")
+                if gecmis:  # içinde duran sırlar geçmişte "silinmiş" görünmesin
+                    degerler |= mevcut_degerler(ad, metin_oku(yol) or "")
                 continue
             metin = metin_oku(yol)
         except OSError:
