@@ -5,6 +5,7 @@ import re
 import subprocess
 from collections.abc import Iterable, Iterator
 from dataclasses import replace
+from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
 
@@ -12,6 +13,10 @@ from .anahtarlar import dosya_adi_tara, env_dosyasi_tara, sirlari_bul
 from .modeller import Bulgu
 
 PARCA = re.compile(rb"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+# Git özel karakterli dosya adlarını C biçiminde yazar: "a\\tb", "a\\033b"
+KACIS = re.compile(rb"\\([0-7]{3}|.)")
+KACIS_HARFLERI = dict(zip(b"abtnvfr", b"\a\b\t\n\v\f\r", strict=True))
+KACIS_HARFLERI = {bytes([k]): bytes([v]) for k, v in KACIS_HARFLERI.items()}
 TEMIZLIK = " Geçmişten de çıkarmak için `git filter-repo` kullan."
 
 
@@ -43,11 +48,17 @@ def _gunluk_komutu(kok: Path) -> list[str]:
     )  # fmt: skip
 
 
+def _kacisi_coz(m: re.Match[bytes]) -> bytes:
+    kod = m[1]
+    return bytes([int(kod, 8)]) if len(kod) == 3 else KACIS_HARFLERI.get(kod, kod)
+
+
 def _dosya_adi(baslik: bytes) -> str:
     """`a/AD b/AD` başlığından ad. Yeniden adlandırma kapalı olduğu için iki yarı eşittir."""
-    ad = os.fsdecode(baslik[len(baslik) // 2 + 1 :])
-    if ad.startswith('"'):
-        ad = ad[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+    ham = baslik[len(baslik) // 2 + 1 :]
+    if ham.startswith(b'"'):
+        ham = KACIS.sub(_kacisi_coz, ham[1:-1])
+    ad = os.fsdecode(ham)
     return ad.removeprefix("b/")
 
 
@@ -81,7 +92,7 @@ def _gecmis_bulgusu(bulgu: Bulgu, e: Ekleme) -> Bulgu:
     return replace(
         bulgu,
         baslik=f"Git geçmişinde: {bulgu.baslik}",
-        aciklama="Şu anki dosyalarda yok, ama repoyu indiren herkes eski commit'te görebilir.",
+        aciklama="Taranan güncel dosyalarda yok, ama repoyu indiren eski commit'te görebilir.",
         cozum=bulgu.cozum + TEMIZLIK,
         commit=e.commit[:10],
         tarih=e.tarih,
@@ -108,14 +119,14 @@ def gecmis_tara(kok: Path, adlar: set[str], degerler: set[str]) -> tuple[list[Bu
         with subprocess.Popen(
             _gunluk_komutu(kok), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
         ) as surec:
-            for e in eklemeleri_ayikla(surec.stdout):
-                if e.satir == 0:
-                    if e.dosya not in gorulen_adlar:
-                        gorulen_adlar.add(e.dosya)
-                        for b in dosya_adi_tara(e.dosya) + env_dosyasi_tara(e.dosya):
-                            bulgular.append(_gecmis_bulgusu(b, e))
-                    continue
-                for b, deger in sirlari_bul(e.dosya, [(e.satir, e.metin)]):
+            eklemeler = eklemeleri_ayikla(surec.stdout)
+            for _, grup in groupby(eklemeler, key=lambda e: (e.commit, e.dosya)):
+                e = next(grup)  # her dosya, satır numarası 0 olan bir kayıtla başlar
+                if e.dosya not in gorulen_adlar:
+                    gorulen_adlar.add(e.dosya)
+                    for b in dosya_adi_tara(e.dosya) + env_dosyasi_tara(e.dosya):
+                        bulgular.append(_gecmis_bulgusu(b, e))
+                for b, deger in sirlari_bul(e.dosya, ((x.satir, x.metin) for x in grup)):
                     if deger not in gorulen_degerler:
                         gorulen_degerler.add(deger)
                         bulgular.append(_gecmis_bulgusu(b, e))

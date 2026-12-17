@@ -9,7 +9,7 @@ from . import __version__
 from .anahtarlar import anahtar_tara, dosya_adi_tara, mevcut_degerler
 from .bagimliliklar import Paket, osv_istek, osv_tara, paketleri_oku, sabitlenmemis
 from .docker import compose_mi, compose_tara, dockerfile_mi, dockerfile_tara
-from .dosyalar import EN_BUYUK_BOYUT, dosyalari_bul, metin_oku
+from .dosyalar import EN_BUYUK_BOYUT, dosyalari_bul, metin_oku, satirlari_oku
 from .gecmis import GecmisHatasi, gecmis_tara
 from .kaynak import HedefHatasi, hazirla
 from .modeller import Bulgu, Onem
@@ -29,6 +29,8 @@ def tara(kok: Path, cevrimdisi: bool, gecmis: bool = False) -> tuple[list[Bulgu]
         try:
             if yol.stat().st_size > EN_BUYUK_BOYUT:
                 uyarilar.append(f"{ad}: 5 MB'tan büyük, taranmadı.")
+                if gecmis:  # içinde duran sırlar geçmişte "silinmiş" görünmesin
+                    degerler |= mevcut_degerler(ad, satirlari_oku(yol))
                 continue
             metin = metin_oku(yol)
         except OSError:
@@ -38,7 +40,7 @@ def tara(kok: Path, cevrimdisi: bool, gecmis: bool = False) -> tuple[list[Bulgu]
             continue
         bulgular += anahtar_tara(ad, metin)
         if gecmis:
-            degerler |= mevcut_degerler(ad, metin)
+            degerler |= mevcut_degerler(ad, enumerate(metin.split("\n"), 1))
         bulgular += sabitlenmemis(ad, metin)
         if dockerfile_mi(ad):
             ignore = (kok / ".dockerignore").exists() or (yol.parent / ".dockerignore").exists()
