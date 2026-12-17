@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 ATLANAN_KLASORLER = {
@@ -9,6 +10,7 @@ ATLANAN_KLASORLER = {
     ".next", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache",
 }  # fmt: skip
 EN_BUYUK_BOYUT = 5_000_000
+EN_UZUN_SATIR = 100_000
 
 
 def _git_dosyalari(kok: Path) -> list[Path] | None:
@@ -58,3 +60,17 @@ def metin_oku(yol: Path) -> str | None:
     if b"\0" in veri[:8192]:
         return None
     return veri.decode("utf-8", errors="replace")
+
+
+def satirlari_oku(yol: Path) -> Iterator[tuple[int, str]]:
+    """Büyük dosyayı belleğe almadan (satır no, metin) verir; çok uzun satırları kısaltır."""
+    with yol.open("rb") as dosya:
+        if b"\0" in dosya.read(8192):
+            return
+        dosya.seek(0)
+        no = 0
+        while parca := dosya.readline(EN_UZUN_SATIR):
+            no += 1
+            yield no, parca.decode("utf-8", errors="replace").removesuffix("\n")
+            while parca and not parca.endswith(b"\n"):  # satırın kalanını atla
+                parca = dosya.readline(EN_UZUN_SATIR)

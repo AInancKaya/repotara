@@ -2,8 +2,9 @@
 
 import math
 import re
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Iterable, Iterator
+from itertools import islice
 from pathlib import PurePosixPath
 
 from .modeller import Bulgu, Onem
@@ -59,6 +60,7 @@ ORNEK_YOL = re.compile(
     r"(?:^|/)test_|\.(?:md|rst)$|\.(?:test|spec)\.",
     re.I,
 )
+PENCERE = 200  # özel anahtarın gövdesi için ileriye bakılan satır sayısı
 ORNEK_EKLERI = (".example", ".sample", ".template", ".dist")
 
 
@@ -155,14 +157,14 @@ def _satir_tara(ad: str, no: int, satir: str, tirnaksiz: bool) -> tuple[Bulgu, s
     return None
 
 
-def _ozel_anahtar_kimligi(satirlar: list[tuple[int, str]], i: int, baslik: str) -> str:
+def _ozel_anahtar_kimligi(satirlar: Iterable[tuple[int, str]], baslik: str) -> str:
     """Anahtarın gövdesi. Başlık satırı bütün anahtarlarda aynı olduğu için ayırt etmez."""
-    no, ilk = satirlar[i]
+    (no, ilk), *sonrakiler = satirlar
     kalan, son, _ = ilk.partition(baslik)[2].partition("-----END")
     if son:  # anahtarın tamamı tek satırda
         return baslik + kalan
     parcalar = kalan.split()[:1]
-    for uzaklik, (sonraki_no, satir) in enumerate(satirlar[i + 1 : i + 200], 1):
+    for uzaklik, (sonraki_no, satir) in enumerate(sonrakiler, 1):
         if sonraki_no != no + uzaklik or "-----END" in satir:
             break
         parcalar.append(satir.strip())
@@ -174,15 +176,20 @@ def sirlari_bul(
 ) -> Iterator[tuple[Bulgu, str]]:
     """(bulgu, maskesiz değer). Değer yalnızca karşılaştırma içindir, çıktıya yazılmaz."""
     tirnaksiz = _env_mi(ad) or PurePosixPath(ad).suffix.lower() in TIRNAKSIZ_UZANTILAR
-    satirlar = list(satirlar)
-    for i, (no, satir) in enumerate(satirlar):
+    satirlar = iter(satirlar)
+    pencere = deque(islice(satirlar, PENCERE))  # dosyanın tamamı bellekte tutulmaz
+    while pencere:
+        no, satir = pencere[0]
+        kalan = list(pencere) if "PRIVATE KEY-----" in satir else []
+        pencere.popleft()
+        pencere.extend(islice(satirlar, 1))
         if "tara: yoksay" in satir and not yoksayilanlar_dahil:
             continue
         sonuc = _satir_tara(ad, no, satir[:5000], tirnaksiz)
         if sonuc:
             bulgu, deger = sonuc
             if bulgu.kural == "ozel-anahtar":
-                deger = _ozel_anahtar_kimligi(satirlar, i, deger)
+                deger = _ozel_anahtar_kimligi(kalan, deger)
             yield bulgu, deger
 
 
@@ -192,7 +199,6 @@ def anahtar_tara(ad: str, metin: str) -> list[Bulgu]:
     return env_dosyasi_tara(ad) + [b for b, _ in sirlari_bul(ad, satirlar)]
 
 
-def mevcut_degerler(ad: str, metin: str) -> set[str]:
+def mevcut_degerler(ad: str, satirlar: Iterable[tuple[int, str]]) -> set[str]:
     """Dosyada şu an duran sırlar; `tara: yoksay` ile işaretlenenler dahil."""
-    satirlar = enumerate(metin.split("\n"), 1)
     return {deger for _, deger in sirlari_bul(ad, satirlar, yoksayilanlar_dahil=True)}

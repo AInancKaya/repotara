@@ -1,5 +1,6 @@
 import json
 import subprocess
+import tracemalloc
 
 import pytest
 
@@ -231,3 +232,24 @@ def test_tek_satirlik_ozel_anahtar_komsu_satirdan_etkilenmez(repo, capsys):
     repo.yaz("a.json", satir + '"x": 2\n')
     (b,) = tara(repo, capsys, "--gecmis")[1]["bulgular"]
     assert b["commit"] == ""
+
+
+def test_cok_buyuk_dosya_bellege_alinmaz(repo, capsys):
+    repo.yaz("a.py", f"k = '{AWS}'\n")
+    repo.sil("a.py")
+    with (repo.kok / "veri.txt").open("wb") as f:
+        f.write(b"x" * 40_000_000 + b"\n" + f"k = '{AWS}'\n".encode())
+    tracemalloc.start()
+    try:
+        kod, veri = tara(repo, capsys, "--gecmis")
+        en_yuksek = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert kod == 2 and veri["bulgular"] == []  # sır hâlâ duruyor, "silinmiş" denmez
+    assert en_yuksek < 10_000_000
+
+
+def test_uzun_dosyada_ozel_anahtar_kimligi_korunur(repo, capsys, monkeypatch):
+    repo.yaz("a.txt", "satir\n" * 450 + _ozel_anahtar("govde") + "satir\n" * 450)
+    monkeypatch.setattr(cli, "EN_BUYUK_BOYUT", 5)
+    assert tara(repo, capsys, "--gecmis")[1]["bulgular"] == []
